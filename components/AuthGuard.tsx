@@ -1,40 +1,26 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { isAuthenticated } from "@/lib/auth";
+
+function subscribe(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  return () => window.removeEventListener("storage", onChange);
+}
 
 export default function AuthGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [isChecking, setIsChecking] = useState(true);
-  const [isAuth, setIsAuth] = useState(false);
+  const authenticated = useSyncExternalStore(subscribe, isAuthenticated, () => null);
 
   useEffect(() => {
-    // Check authentication status
-    const authStatus = isAuthenticated();
-    setIsAuth(authStatus);
+    if (authenticated === null) return;
+    if (pathname === "/login" && authenticated) router.replace("/");
+    if (pathname !== "/login" && !authenticated) router.replace("/login");
+  }, [authenticated, pathname, router]);
 
-    // Don't protect the login page
-    if (pathname === "/login") {
-      setIsChecking(false);
-      // If already authenticated and on login page, redirect to home
-      if (authStatus) {
-        router.push("/");
-      }
-      return;
-    }
-
-    // Check authentication for protected routes
-    if (!authStatus) {
-      router.push("/login");
-    } else {
-      setIsChecking(false);
-    }
-  }, [router, pathname]);
-
-  // Show loading state while checking (only for protected routes)
-  if (isChecking && pathname !== "/login") {
+  if (pathname !== "/login" && !authenticated) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <div className="text-sm text-muted-foreground">Loading...</div>

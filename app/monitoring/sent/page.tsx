@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Check, Users, MapPin, Radio, Clock } from "lucide-react";
 
@@ -11,14 +11,10 @@ type AlertData = {
 };
 
 export default function SentPage() {
-  const [alertData, setAlertData] = useState<AlertData | null>(null);
-
-  useEffect(() => {
+  const [alertData] = useState<AlertData | null>(() => {
     const stored = sessionStorage.getItem("alertSent");
-    if (stored) {
-      setAlertData(JSON.parse(stored));
-    }
-  }, []);
+    return stored ? JSON.parse(stored) : null;
+  });
 
   // Format channel names
   const formatChannel = (channel: string) => {
