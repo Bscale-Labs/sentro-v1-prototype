@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from "react";
 
 type MonitoringState = {
   waterLevel: number;
@@ -27,60 +27,42 @@ const DEFAULT_STATE = {
 };
 
 export function MonitoringProvider({ children }: { children: ReactNode }) {
-  // Always start with defaults to ensure server/client match
-  const [waterLevel, setWaterLevel] = useState(DEFAULT_STATE.waterLevel);
-  const [bannerDismissed, setBannerDismissed] = useState(
-    DEFAULT_STATE.bannerDismissed
-  );
-  const [floatingAlertDismissed, setFloatingAlertDismissed] = useState(
-    DEFAULT_STATE.floatingAlertDismissed
-  );
-  const [warningAlertDismissed, setWarningAlertDismissed] = useState(
-    DEFAULT_STATE.warningAlertDismissed
-  );
-  const [isHydrated, setIsHydrated] = useState(false);
-
-  // Load from localStorage after mount (client-side only)
-  useEffect(() => {
+  // AuthGuard mounts protected routes only after the client snapshot is ready.
+  const [initial] = useState(() => {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
       if (stored) {
-        const parsed = JSON.parse(stored);
-        if (parsed.waterLevel !== undefined) {
-          setWaterLevel(parsed.waterLevel);
-          // If water level is critical, don't load dismissed state for critical alerts
-          const isCritical = parsed.waterLevel > 2.5;
-          if (isCritical && parsed.floatingAlertDismissed) {
-            // Don't load dismissed state when critical - force alert to show
-            setFloatingAlertDismissed(false);
-          } else if (parsed.floatingAlertDismissed !== undefined) {
-            setFloatingAlertDismissed(parsed.floatingAlertDismissed);
-          }
-        }
-        if (parsed.bannerDismissed !== undefined) {
-          setBannerDismissed(parsed.bannerDismissed);
-        }
-        if (parsed.warningAlertDismissed !== undefined) {
-          setWarningAlertDismissed(parsed.warningAlertDismissed);
-        }
+        const saved = JSON.parse(stored);
+        return {
+          waterLevel: typeof saved.waterLevel === "number" ? saved.waterLevel : DEFAULT_STATE.waterLevel,
+          bannerDismissed: saved.bannerDismissed === true,
+          floatingAlertDismissed: saved.waterLevel <= 2.5 && saved.floatingAlertDismissed === true,
+          warningAlertDismissed: saved.warningAlertDismissed === true,
+        };
       }
     } catch (error) {
       console.error("Failed to load monitoring state from localStorage:", error);
-    } finally {
-      setIsHydrated(true);
     }
+    return DEFAULT_STATE;
+  });
+  const [waterLevel, updateWaterLevel] = useState<number>(initial.waterLevel);
+  const [bannerDismissed, setBannerDismissed] = useState(initial.bannerDismissed);
+  const [floatingAlertDismissed, updateDismissal] = useState<boolean>(initial.floatingAlertDismissed);
+  const [warningAlertDismissed, setWarningAlertDismissed] = useState(initial.warningAlertDismissed);
+  const alertTriggered = waterLevel > 2.5;
+
+  const setWaterLevel = useCallback((level: number) => {
+    updateWaterLevel(level);
+    if (level > 2.5) updateDismissal(false);
   }, []);
+  const setFloatingAlertDismissed = useCallback((dismissed: boolean) => {
+    updateDismissal(!alertTriggered && dismissed);
+  }, [alertTriggered]);
 
-  // Persist state to localStorage whenever it changes (only after hydration)
-  // But don't persist floatingAlertDismissed when alertTriggered is true
-  // This ensures critical alerts always show when conditions warrant
   useEffect(() => {
-    if (!isHydrated) return;
-
     try {
       // If water level is critical, don't persist the dismissal state
       // This ensures the alert can show again
-      const alertTriggered = waterLevel > 2.5;
       localStorage.setItem(
         STORAGE_KEY,
         JSON.stringify({
@@ -93,18 +75,7 @@ export function MonitoringProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       console.error("Failed to save monitoring state to localStorage:", error);
     }
-  }, [waterLevel, bannerDismissed, floatingAlertDismissed, warningAlertDismissed, isHydrated]);
-
-  const alertTriggered = waterLevel > 2.5;
-
-  // Reset critical alert dismissal when water level becomes critical
-  // This ensures critical alerts always show when conditions warrant
-  useEffect(() => {
-    if (alertTriggered && floatingAlertDismissed) {
-      // When water level becomes critical, always reset dismissal so alert can show
-      setFloatingAlertDismissed(false);
-    }
-  }, [alertTriggered, floatingAlertDismissed, setFloatingAlertDismissed]);
+  }, [waterLevel, bannerDismissed, floatingAlertDismissed, warningAlertDismissed, alertTriggered]);
 
   return (
     <MonitoringContext.Provider
@@ -113,7 +84,7 @@ export function MonitoringProvider({ children }: { children: ReactNode }) {
         setWaterLevel,
         bannerDismissed,
         setBannerDismissed,
-        floatingAlertDismissed,
+        floatingAlertDismissed: alertTriggered ? false : floatingAlertDismissed,
         setFloatingAlertDismissed,
         warningAlertDismissed,
         setWarningAlertDismissed,

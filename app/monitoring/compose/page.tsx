@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
@@ -10,30 +10,17 @@ import { ArrowLeft, Send, Bell, MessageSquare, Mail } from "lucide-react";
 
 export default function ComposePage() {
   const router = useRouter();
-  const [selectedBarangays, setSelectedBarangays] = useState<string[]>([]);
+  const [selectedBarangays, setSelectedBarangays] = useState<string[]>(() => {
+    const stored = sessionStorage.getItem("alertBarangays");
+    return stored ? JSON.parse(stored) : ["san-roque", "santa-ana", "malanday"];
+  });
   const [channels, setChannels] = useState({
     push: true,
     sms: true,
     email: false,
   });
 
-  // Load selected barangays and alert type from session storage
-  const [alertType, setAlertType] = useState<"warning" | "critical">("critical");
-
-  useEffect(() => {
-    const stored = sessionStorage.getItem("alertBarangays");
-    if (stored) {
-      setSelectedBarangays(JSON.parse(stored));
-    } else {
-      // Default selection
-      setSelectedBarangays(["san-roque", "santa-ana", "malanday"]);
-    }
-
-    const storedAlertType = sessionStorage.getItem("alertType");
-    if (storedAlertType) {
-      setAlertType(storedAlertType as "warning" | "critical");
-    }
-  }, []);
+  const alertType = sessionStorage.getItem("alertType") === "warning" ? "warning" : "critical";
 
   // Get selected barangay details
   const selectedDetails = useMemo(() => {
